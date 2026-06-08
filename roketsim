@@ -1,0 +1,1837 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>고정밀 인터랙티브 2D 로켓 시뮬레이터</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght=300;400;500;600;700&family=Noto+Sans+KR:wght=300;400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+    }
+    /* Chrome, Safari, Edge, Opera에서 스핀 버튼 제거 */
+    input::-webkit-outer-spin-button,
+    input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    /* Firefox에서 스핀 버튼 제거 */
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    /* 스크롤바 커스텀 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Zoom 캔버스 휠 스크롤 고정용 */
+    #flightCanvas {
+      touch-action: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col antialiased">
+
+  <!-- 헤더 영역 -->
+  <header class="border-b border-slate-800 bg-slate-950/80 backdrop-blur px-6 py-4 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <!-- 로켓 SVG 로고 -->
+        <div class="bg-indigo-600 p-2.5 rounded-xl shadow-lg shadow-indigo-500/20">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl font-black tracking-tight text-white flex items-center gap-2">
+            AERO-SIM <span class="text-xs bg-indigo-500/20 text-indigo-400 font-medium px-2 py-0.5 rounded-full border border-indigo-500/30">V2.9.2 SCALE</span>
+          </h1>
+          <p class="text-xs text-slate-400">구름 지형 환경 및 광역 항력 계수, 기체 시각적 스케일 조절</p>
+        </div>
+      </div>
+      
+      <!-- 상단 컨트롤 및 프리셋 숏컷 -->
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-2 bg-slate-900 p-1.5 rounded-lg border border-slate-800">
+          <span class="text-xs text-slate-400 font-medium pl-2">교재 기준 퀵 셋업:</span>
+          <button onclick="loadCombination('alpha_a8')" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded transition">초급기 (Alpha + A8-3)</button>
+          <button onclick="loadCombination('bertha_c6')" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded transition">중급기 (Bertha + C6-5)</button>
+          <button onclick="loadCombination('heavy_f15')" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2.5 py-1 rounded transition border border-indigo-500/30">하이파워 (Heavy + F15)</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-grow max-w-7xl w-full mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    
+    <!-- 왼쪽 패널: 파라미터 제어 슬라이더 및 타이핑 입력 패널 -->
+    <aside class="lg:col-span-4 flex flex-col gap-6">
+      
+      <!-- 1. 기체 제어 카드 -->
+      <section class="bg-slate-950/50 border border-slate-800 rounded-2xl p-5 shadow-xl backdrop-blur">
+        <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-800">
+          <h2 class="text-md font-bold text-white flex items-center gap-2">
+            <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+            1. 로켓 기체 부품 (Airframe)
+          </h2>
+          <select id="preset_rocket" onchange="applyRocketPreset()" class="text-xs bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200 outline-none">
+            <option value="custom">-- 사용자 정의 --</option>
+            <option value="alpha" selected>Estes Alpha (경량형)</option>
+            <option value="bertha">Estes Big Bertha (대형)</option>
+            <option value="patriot">MMS Patriot (군용복각)</option>
+            <option value="heavy">Heavy Oberon (초중량형)</option>
+          </select>
+        </div>
+
+        <div class="space-y-4">
+          <!-- 건조 중량 -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1">
+              <span class="text-slate-400 flex items-center gap-1">기체 건조 중량</span>
+              <div class="flex items-center gap-1">
+                <input type="number" id="num_m_dry" min="10" max="1000" step="1" value="40" oninput="updateVal('m_dry', this.value)" onblur="validateInputOnBlur('m_dry')" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-semibold text-indigo-400 focus:outline-none focus:border-indigo-500">
+                <span class="text-slate-500 font-medium">g</span>
+              </div>
+            </div>
+            <input type="range" id="m_dry" min="10" max="1000" step="1" value="40" oninput="updateVal('m_dry', this.value)" class="w-full accent-indigo-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+          </div>
+
+          <!-- 로켓 전체 길이 -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1">
+              <span class="text-slate-400 flex items-center gap-1">로켓 전체 길이</span>
+              <div class="flex items-center gap-1">
+                <input type="number" id="num_length_rocket" min="10" max="200" step="0.1" value="31.1" oninput="updateVal('length_rocket', this.value)" onblur="validateInputOnBlur('length_rocket')" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-semibold text-indigo-400 focus:outline-none focus:border-indigo-500">
+                <span class="text-slate-500 font-medium">cm</span>
+              </div>
+            </div>
+            <input type="range" id="length_rocket" min="10" max="200" step="0.1" value="31.1" oninput="updateVal('length_rocket', this.value)" class="w-full accent-indigo-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+          </div>
+
+          <!-- 직경 -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1">
+              <span class="text-slate-400 flex items-center gap-1">동체 직경</span>
+              <div class="flex items-center gap-1">
+                <input type="number" id="num_d_rocket" min="1.0" max="15.0" step="0.01" value="2.48" oninput="updateVal('d_rocket', this.value)" onblur="validateInputOnBlur('d_rocket')" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-semibold text-indigo-400 focus:outline-none focus:border-indigo-500">
+                <span class="text-slate-500 font-medium">cm</span>
+              </div>
+            </div>
+            <input type="range" id="d_rocket" min="1.0" max="15.0" step="0.01" value="2.48" oninput="updateVal('d_rocket', this.value)" class="w-full accent-indigo-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+          </div>
+
+          <!-- 항력 계수 -->
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1">
+              <span class="text-slate-400 flex items-center gap-1">탄도 항력 계수 (Cd)</span>
+              <div class="flex items-center gap-1">
+                <input type="number" id="num_cd_rocket" min="0.01" max="5.00" step="0.01" value="0.42" oninput="updateVal('cd_rocket', this.value)" onblur="validateInputOnBlur('cd_rocket')" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-semibold text-indigo-400 focus:outline-none focus:border-indigo-500">
+              </div>
+            </div>
+            <input type="range" id="cd_rocket" min="0.01" max="5.00" step="0.01" value="0.42" oninput="updateVal('cd_rocket', this.value)" class="w-full accent-indigo-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+          </div>
+
+          <!-- 낙하산 사양 -->
+          <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800/50">
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">낙하산 지름</span>
+                <div class="flex items-center gap-0.5">
+                  <input type="number" id="num_d_chute" min="10" max="150" step="1" value="30" oninput="updateVal('d_chute', this.value)" onblur="validateInputOnBlur('d_chute')" class="w-11 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-right font-semibold text-emerald-400 focus:outline-none focus:border-emerald-500">
+                  <span class="text-slate-500 text-[10px]">cm</span>
+                </div>
+              </div>
+              <input type="range" id="d_chute" min="10" max="150" step="1" value="30" oninput="updateVal('d_chute', this.value)" class="w-full accent-emerald-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            </div>
+            <!-- 낙하산 항력 계수 0.01 ~ 10.0 반영 -->
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">낙하산 항력(Cd)</span>
+                <input type="number" id="num_cd_chute" min="0.01" max="10.0" step="0.01" value="1.50" oninput="updateVal('cd_chute', this.value)" onblur="validateInputOnBlur('cd_chute')" class="w-12 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-right font-semibold text-emerald-400 focus:outline-none focus:border-emerald-500">
+              </div>
+              <input type="range" id="cd_chute" min="0.01" max="10.0" step="0.01" value="1.50" oninput="updateVal('cd_chute', this.value)" class="w-full accent-emerald-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 모터 엔진 제어 카드 -->
+      <section class="bg-slate-950/50 border border-slate-800 rounded-2xl p-5 shadow-xl backdrop-blur">
+        <div class="flex items-center justify-between mb-4 pb-2 border-b border-slate-800">
+          <h2 class="text-md font-bold text-white flex items-center gap-2">
+            <svg class="w-5 h-5 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            2. 추진 엔진 <span class="text-xs text-orange-500 font-extrabold" id="live_engine_class">[A 등급]</span>
+          </h2>
+          <select id="preset_engine" onchange="applyEnginePreset()" class="text-xs bg-slate-800 border border-slate-700 rounded px-2 py-1 text-slate-200 outline-none">
+            <option value="custom">-- 사용자 정의 --</option>
+            <option value="A8-3" selected>A8-3 (초소형)</option>
+            <option value="B6-4">B6-4 (소형)</option>
+            <option value="C6-5">C6-5 (중형)</option>
+            <option value="D12-5">D12-5 (대형)</option>
+            <option value="E12-6">E12-6 (초대형)</option>
+            <option value="F15-8">F15-8 (하이파워)</option>
+          </select>
+        </div>
+
+        <div class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">케이스 중량</span>
+                <div class="flex items-center gap-0.5">
+                  <input type="number" id="num_m_casing" min="2.0" max="200.0" step="0.1" value="12.8" oninput="updateVal('m_casing', this.value)" onblur="validateInputOnBlur('m_casing')" class="w-12 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-right font-semibold text-orange-400 focus:outline-none focus:border-orange-500">
+                  <span class="text-slate-500 text-[10px]">g</span>
+                </div>
+              </div>
+              <input type="range" id="m_casing" min="2.0" max="200.0" step="0.1" value="12.8" oninput="updateVal('m_casing', this.value)" class="w-full accent-orange-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            </div>
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">화약 연료 중량</span>
+                <div class="flex items-center gap-0.5">
+                  <input type="number" id="num_m_prop" min="0.5" max="250.0" step="0.01" value="3.12" oninput="updateVal('m_prop', this.value)" onblur="validateInputOnBlur('m_prop')" class="w-12 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-right font-semibold text-orange-400 focus:outline-none focus:border-orange-500">
+                  <span class="text-slate-500 text-[10px]">g</span>
+                </div>
+              </div>
+              <input type="range" id="m_prop" min="0.5" max="250.0" step="0.01" value="3.12" oninput="updateVal('m_prop', this.value)" class="w-full accent-orange-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">총 충격량</span>
+                <div class="flex items-center gap-0.5">
+                  <input type="number" id="num_total_impulse" min="0.5" max="320" step="0.1" value="2.50" oninput="updateVal('total_impulse', this.value)" onblur="validateInputOnBlur('total_impulse')" class="w-12 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-right font-semibold text-orange-400 focus:outline-none focus:border-orange-500">
+                  <span class="text-slate-500 text-[10px]">N·s</span>
+                </div>
+              </div>
+              <input type="range" id="total_impulse" min="0.5" max="320" step="0.1" value="2.50" oninput="updateVal('total_impulse', this.value)" class="w-full accent-orange-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            </div>
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">연소 출력 시간</span>
+                <div class="flex items-center gap-0.5">
+                  <input type="number" id="num_burn_time" min="0.1" max="10.0" step="0.01" value="0.50" oninput="updateVal('burn_time', this.value)" onblur="validateInputOnBlur('burn_time')" class="w-12 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-right font-semibold text-orange-400 focus:outline-none focus:border-orange-500">
+                  <span class="text-slate-500 text-[10px]">s</span>
+                </div>
+              </div>
+              <input type="range" id="burn_time" min="0.1" max="10.0" step="0.01" value="0.50" oninput="updateVal('burn_time', this.value)" class="w-full accent-orange-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            </div>
+          </div>
+          <div class="pt-2 border-t border-slate-800/50 space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">낙하산 사출 제어 방식 (충격 흡수)</label>
+              <select id="deploy_type" onchange="toggleDelaySlider()" class="w-full text-xs bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200 outline-none">
+                <option value="apogee" selected>최고점 도달 시 자동 전개 (Apogee)</option>
+                <option value="delay">연소 완료 후 설정 대기 후 전개 (지연 화약)</option>
+              </select>
+            </div>
+            <div id="delay_time_container" class="hidden">
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">사출 지연 대기 시간</span>
+                <div class="flex items-center gap-0.5">
+                  <input type="number" id="num_delay_time" min="0.0" max="15.0" step="0.1" value="3.0" oninput="updateVal('delay_time', this.value)" onblur="validateInputOnBlur('delay_time')" class="w-12 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-right font-semibold text-amber-400 focus:outline-none focus:border-amber-500">
+                  <span class="text-slate-500 text-[10px]">s</span>
+                </div>
+              </div>
+              <input type="range" id="delay_time" min="0.0" max="15.0" step="0.1" value="3.0" oninput="updateVal('delay_time', this.value)" class="w-full accent-amber-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 환경 및 발사대 가이드 -->
+      <section class="bg-slate-950/50 border border-slate-800 rounded-2xl p-5 shadow-xl backdrop-blur">
+        <h2 class="text-md font-bold text-white flex items-center gap-2 mb-4 pb-2 border-b border-slate-800">
+          <svg class="w-5 h-5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 002 2h1.5a3 3 0 003-3V6.7m-2 9l-3 3m0 0l-3-3m3 3V10"></path></svg>
+          3. 기상 및 발사대 고리 (Launch Rod)
+        </h2>
+        <div class="space-y-4">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">가이드봉 길이</span>
+                <div class="flex items-center gap-0.5">
+                  <input type="number" id="num_rod_length" min="0.3" max="5.0" step="0.1" value="1.0" oninput="updateVal('rod_length', this.value)" onblur="validateInputOnBlur('rod_length')" class="w-10 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-right font-semibold text-teal-400 focus:outline-none focus:border-teal-500">
+                  <span class="text-slate-500 text-[10px]">m</span>
+                </div>
+              </div>
+              <input type="range" id="rod_length" min="0.3" max="5.0" step="0.1" value="1.0" oninput="updateVal('rod_length', this.value)" class="w-full accent-teal-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            </div>
+            <div>
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">발사대 각도</span>
+                <div class="flex items-center gap-0.5">
+                  <input type="number" id="num_launch_angle" min="-20" max="20" step="1" value="0" oninput="updateVal('launch_angle', this.value)" onblur="validateInputOnBlur('launch_angle')" class="w-10 bg-slate-900 border border-slate-700 rounded px-1 py-0.5 text-right font-semibold text-teal-400 focus:outline-none focus:border-teal-500">
+                  <span class="text-slate-500 text-[10px]">°</span>
+                </div>
+              </div>
+              <input type="range" id="launch_angle" min="-20" max="20" step="1" value="0" oninput="updateVal('launch_angle', this.value)" class="w-full accent-teal-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between items-center text-xs mb-1">
+              <span class="text-slate-400">수평 측풍 강도 (바람 세기)</span>
+              <div class="flex items-center gap-0.5">
+                <input type="number" id="num_wind_speed" min="0.0" max="20.0" step="0.2" value="2.0" oninput="updateVal('wind_speed', this.value)" onblur="validateInputOnBlur('wind_speed')" class="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-semibold text-teal-400 focus:outline-none focus:border-teal-500">
+                <span class="text-slate-500 text-[10px]">m/s</span>
+              </div>
+            </div>
+            <input type="range" id="wind_speed" min="0.0" max="20.0" step="0.2" value="2.0" oninput="updateVal('wind_speed', this.value)" class="w-full accent-teal-500 bg-slate-800 h-1.5 rounded-lg appearance-none cursor-pointer">
+            <p class="text-[10px] text-slate-500 mt-1">이륙 직후 구름 표류 및 로켓의 바람 영향을 관찰할 수 있습니다.</p>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- 오른쪽 패널: 실시간 시뮬레이터 캔버스, 계기판 및 그래프 연동 -->
+    <div class="lg:col-span-8 flex flex-col gap-6">
+      
+      <!-- 상단 중요 텔레메트리 요약 지표 카드 -->
+      <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <!-- 고도 -->
+        <div class="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
+          <span class="text-xs text-slate-400 font-bold">최고 도달 고도 (Apogee)</span>
+          <div class="flex items-baseline gap-1 mt-2">
+            <span id="stat_apogee" class="text-2xl md:text-3xl font-extrabold text-indigo-400">0.0</span>
+            <span class="text-xs text-slate-400">m</span>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-1" id="stat_apogee_time">도달 시간: -</div>
+        </div>
+        <!-- 속도 -->
+        <div class="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
+          <span class="text-xs text-slate-400 font-bold">최대 도출 비행 속도</span>
+          <div class="flex items-baseline gap-1 mt-2">
+            <span id="stat_max_vel" class="text-2xl md:text-3xl font-extrabold text-orange-400">0.0</span>
+            <span class="text-xs text-slate-400">m/s</span>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-1" id="stat_max_vel_g">음속의 0.00배 (Mach)</div>
+        </div>
+        <!-- 최대 가속도 -->
+        <div class="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
+          <span class="text-xs text-slate-400 font-bold">최대 가속 중력 부하 (G)</span>
+          <div class="flex items-baseline gap-1 mt-2">
+            <span id="stat_max_acc" class="text-2xl md:text-3xl font-extrabold text-purple-400">0.0</span>
+            <span class="text-xs text-slate-400">G</span>
+          </div>
+          <div class="text-[10px] text-slate-500 mt-1" id="stat_burnout">연소 종료: -</div>
+        </div>
+        <!-- 착륙 품질 분석 -->
+        <div class="bg-slate-950/40 border border-slate-800/80 rounded-xl p-4 flex flex-col justify-between">
+          <span class="text-xs text-slate-400 font-bold">낙하 착륙 종단 속도</span>
+          <div class="flex items-baseline gap-1 mt-2">
+            <span id="stat_land_vel" class="text-xl md:text-2xl font-extrabold text-emerald-400">0.0</span>
+            <span class="text-xs text-slate-400">m/s</span>
+          </div>
+          <div class="text-[10px] text-slate-300 font-semibold mt-1" id="stat_safety_badge">착륙 대기 중</div>
+        </div>
+      </section>
+
+      <!-- 비주얼 2D 시뮬레이터 캔버스 & 타임 제어기 -->
+      <section class="bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl relative flex flex-col">
+        
+        <!-- 실시간 비주얼 인디케이터 오버레이 -->
+        <div class="absolute top-4 left-4 z-10 bg-slate-900/90 border border-slate-700/80 rounded-lg p-3 text-xs space-y-1.5 backdrop-blur pointer-events-none">
+          <div class="text-slate-400">상태: <span id="overlay_state" class="text-white font-bold">대기 중</span></div>
+          <div class="text-slate-400">고도 (Z): <span id="overlay_alt" class="text-indigo-400 font-mono font-bold">0.0 m</span></div>
+          <div class="text-slate-400">수평 (X): <span id="overlay_x" class="text-emerald-400 font-mono font-bold">0.0 m</span></div>
+          <div class="text-slate-400">속도: <span id="overlay_vel" class="text-orange-400 font-mono font-bold">0.0 m/s</span></div>
+          <div class="text-slate-400">가속: <span id="overlay_acc" class="text-purple-400 font-mono font-bold">0.0 m/s²</span></div>
+        </div>
+
+        <!-- 광학 줌 마우스 제어 인터페이스 UI -->
+        <div class="absolute bottom-16 right-4 z-10 flex flex-col gap-1.5 bg-slate-900/90 p-2 rounded-lg border border-slate-700/80 backdrop-blur shadow-lg items-center">
+          <button onclick="changeZoom(0.2)" class="text-slate-300 hover:text-white hover:bg-indigo-600 bg-slate-800 rounded p-1 w-8 h-8 flex items-center justify-center font-bold text-xl leading-none transition-colors" title="확대 (Zoom In)">+</button>
+          <span id="zoom_indicator" class="text-[10px] text-center text-indigo-300 font-mono py-0.5 font-bold tracking-wider">1.0x</span>
+          <button onclick="changeZoom(-0.2)" class="text-slate-300 hover:text-white hover:bg-indigo-600 bg-slate-800 rounded p-1 w-8 h-8 flex items-center justify-center font-bold text-xl leading-none transition-colors" title="축소 (Zoom Out)">-</button>
+        </div>
+
+        <!-- 벡터 작용력 실시간 알림창 -->
+        <div class="absolute top-4 right-4 z-10 bg-slate-900/90 border border-slate-700/80 rounded-lg p-3 text-xs space-y-1.5 backdrop-blur pointer-events-none w-36">
+          <div class="text-slate-400 font-bold mb-1 flex items-center gap-1">
+            <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span> 작용 힘 (Force)
+          </div>
+          <div class="flex justify-between">
+            <span class="text-orange-400">추력 (T):</span>
+            <span id="force_thrust" class="font-mono font-bold text-slate-100">0.0 N</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-sky-400">항력 (D):</span>
+            <span id="force_drag" class="font-mono font-bold text-slate-100">0.0 N</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-emerald-400">중력 (G):</span>
+            <span id="force_grav" class="font-mono font-bold text-slate-100">0.0 N</span>
+          </div>
+        </div>
+
+        <!-- 2D 애니메이션 드로잉 보드 -->
+        <div class="relative w-full h-[400px] bg-slate-950">
+          <canvas id="flightCanvas" class="w-full h-full block cursor-crosshair"></canvas>
+          <div id="simErrorContainer" class="absolute inset-0 bg-slate-950/95 flex flex-col items-center justify-center p-6 text-center hidden">
+            <svg class="w-12 h-12 text-rose-500 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+            </svg>
+            <h3 class="font-bold text-lg text-rose-400" id="simErrorTitle">이륙 실패가 감지되었습니다</h3>
+            <p class="text-xs text-slate-400 max-w-md mt-1" id="simErrorDesc">선택한 모터 엔진의 초기 추진력이 로켓의 총 중량을 극복하지 못합니다.</p>
+          </div>
+        </div>
+
+        <!-- 애니메이션 플레이어 내비게이터 바 -->
+        <div class="bg-slate-900 border-t border-slate-800 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <button id="btn_run" onclick="triggerSimulation()" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold px-4 py-2 rounded-lg flex items-center gap-1.5 transition">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+              새 시뮬레이션
+            </button>
+            <button id="btn_play" onclick="togglePlayback()" disabled class="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-semibold px-3 py-2 rounded-lg transition flex items-center gap-1">
+              <span id="play_text">재생 (Play)</span>
+            </button>
+            <button id="btn_stop" onclick="stopPlayback()" disabled class="bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-semibold px-3 py-2 rounded-lg transition">
+              초기화
+            </button>
+          </div>
+
+          <!-- 타임 라인 슬라이더 탐색 -->
+          <div class="flex-grow flex items-center gap-3 min-w-[200px]">
+            <span class="text-xs text-slate-400 font-mono" id="time_current">0.00s</span>
+            <input type="range" id="playback_scrubber" min="0" max="100" value="0" step="1" oninput="onScrubTime()" disabled class="flex-grow accent-indigo-500 bg-slate-800 h-1 rounded-lg appearance-none cursor-pointer">
+            <span class="text-xs text-slate-400 font-mono" id="time_total">0.00s</span>
+          </div>
+
+          <!-- 우측: 배속 조절 및 기체 크기 조절 컨트롤 -->
+          <div class="flex items-center gap-3 w-full md:w-auto justify-end">
+            <!-- 배속 조절 -->
+            <div class="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-lg border border-slate-800">
+              <button onclick="setSpeed(0.5)" class="speed-btn px-2 py-0.5 text-[10px] rounded text-slate-400 hover:text-white transition">0.5x</button>
+              <button onclick="setSpeed(1.0)" class="speed-btn px-2 py-0.5 text-[10px] rounded bg-indigo-600 text-white transition font-semibold">1.0x</button>
+              <button onclick="setSpeed(2.0)" class="speed-btn px-2 py-0.5 text-[10px] rounded text-slate-400 hover:text-white transition">2.0x</button>
+              <button onclick="setSpeed(5.0)" class="speed-btn px-2 py-0.5 text-[10px] rounded text-slate-400 hover:text-white transition">5x</button>
+            </div>
+            
+            <!-- 기체 크기 시각적 조절기 -->
+            <div class="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-lg border border-slate-800">
+              <span class="text-[10px] text-slate-400 font-semibold whitespace-nowrap">기체 표시 크기</span>
+              <input type="range" id="rocket_visual_scale" min="0.1" max="10.0" step="0.1" value="1.0" oninput="updateVisualScale()" class="w-16 accent-pink-500 bg-slate-800 h-1 rounded-lg appearance-none cursor-pointer" title="화면에 표시되는 로켓의 크기 비율만 조정합니다.">
+              <span id="visual_scale_indicator" class="text-[10px] text-pink-400 font-mono font-bold w-6 text-right">1.0x</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2x2 고해상도 물리 텔레메트리 그래프 보드 -->
+      <section class="bg-slate-950/50 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 pb-2 border-b border-slate-800">
+          <div>
+            <h3 class="font-bold text-white text-md flex items-center gap-2">
+              <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2"></path></svg>
+              동적 물리 차트 분석
+            </h3>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 relative">
+            <span class="absolute top-2 left-3 text-[10px] text-indigo-400 font-bold tracking-wider">CHART 1 : 고도 (Altitude)</span>
+            <div class="h-44 w-full mt-3"><canvas id="chart_alt" class="w-full h-full block"></canvas></div>
+          </div>
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 relative">
+            <span class="absolute top-2 left-3 text-[10px] text-orange-400 font-bold tracking-wider">CHART 2 : 속도 (Velocity)</span>
+            <div class="h-44 w-full mt-3"><canvas id="chart_vel" class="w-full h-full block"></canvas></div>
+          </div>
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 relative">
+            <span class="absolute top-2 left-3 text-[10px] text-purple-400 font-bold tracking-wider">CHART 3 : 가속 부하 (G-Load)</span>
+            <div class="h-44 w-full mt-3"><canvas id="chart_acc" class="w-full h-full block"></canvas></div>
+          </div>
+          <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 relative">
+            <span class="absolute top-2 left-3 text-[10px] text-amber-400 font-bold tracking-wider">CHART 4 : 모터 추력 임펄스 (Thrust Line)</span>
+            <div class="h-44 w-full mt-3"><canvas id="chart_thrust" class="w-full h-full block"></canvas></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 발사 제원 계산기 (Calculator) -->
+      <section class="bg-slate-950/50 border border-slate-800 rounded-2xl p-5 shadow-xl">
+        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4 pb-2 border-b border-slate-800">
+          <div>
+            <h3 class="font-bold text-white text-md flex items-center gap-2">
+              <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+              스마트 발사 제원 계산기
+            </h3>
+            <p class="text-[10px] text-slate-400 mt-1">현재 설정된 기체 및 기상 조건을 바탕으로 목적에 맞는 최적의 발사 각도를 계산합니다.</p>
+          </div>
+        </div>
+
+        <div class="flex flex-col md:flex-row gap-6">
+          <div class="w-full md:w-1/3 space-y-4">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">계산 목적 선택</label>
+              <select id="calc_mode" onchange="toggleCalcMode()" class="w-full text-xs bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200 outline-none">
+                <option value="max_alt" selected>최대 상승 (최고 고도)</option>
+                <option value="target_dist">목표 거리 착륙</option>
+              </select>
+            </div>
+            
+            <div id="calc_target_dist_container" class="hidden">
+              <div class="flex justify-between items-center text-xs mb-1">
+                <span class="text-slate-400">목표 착륙 거리 (X좌표)</span>
+                <div class="flex items-center gap-0.5">
+                  <input type="number" id="calc_target_dist" min="-500" max="500" step="1" value="50" class="w-16 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-right font-semibold text-emerald-400 focus:outline-none focus:border-emerald-500">
+                  <span class="text-slate-500 text-[10px]">m</span>
+                </div>
+              </div>
+            </div>
+
+            <button onclick="runCalculator()" class="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold px-4 py-2.5 rounded-lg transition shadow-lg shadow-emerald-500/20">
+              최적 각도 계산하기
+            </button>
+          </div>
+
+          <div class="w-full md:w-2/3 bg-slate-900/80 rounded-xl border border-slate-700 p-4 flex flex-col justify-center min-h-[120px]">
+            <div id="calc_result_none" class="text-center text-slate-500 text-xs">
+              왼쪽의 '계산하기' 버튼을 누르면 결과가 표시됩니다.
+            </div>
+            <div id="calc_result_data" class="hidden flex-col gap-3">
+              <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="bg-slate-950 p-2 rounded border border-slate-800">
+                  <div class="text-[10px] text-slate-400 mb-1">추천 발사 각도</div>
+                  <div id="calc_res_angle" class="text-lg font-bold text-teal-400">0°</div>
+                </div>
+                <div class="bg-slate-950 p-2 rounded border border-slate-800">
+                  <div class="text-[10px] text-slate-400 mb-1">예상 최고 고도</div>
+                  <div id="calc_res_alt" class="text-sm font-bold text-indigo-400 mt-1">0.0 m</div>
+                </div>
+                <div class="bg-slate-950 p-2 rounded border border-slate-800">
+                  <div class="text-[10px] text-slate-400 mb-1">예상 착륙 거리</div>
+                  <div id="calc_res_dist" class="text-sm font-bold text-emerald-400 mt-1">0.0 m</div>
+                </div>
+              </div>
+              <div id="calc_warning" class="text-[10px] text-rose-400 text-center hidden">※ 해당 목표 거리에 정확히 도달하기 어려워 가장 가까운 각도로 계산되었습니다.</div>
+              <button onclick="applyCalculatedAngle()" class="mt-1 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold py-2 rounded transition border border-slate-600">
+                이 각도를 발사대에 적용하고 시뮬레이션 실행
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <footer class="border-t border-slate-800 bg-slate-950 mt-12 py-6 px-6 text-center text-xs text-slate-500">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      <p>© 2026 AERO-SIM. 로켓트리 모형로켓 과학교실 시뮬레이터.</p>
+    </div>
+  </footer>
+
+  <script>
+    const ENGINE_PRESETS = {
+      'A8-3': { casingMass: 12.8, propMass: 3.12, burnTime: 0.5, totalImpulse: 2.50, delay: 3.0 },
+      'B6-4': { casingMass: 13.9, propMass: 6.24, burnTime: 0.82, totalImpulse: 5.00, delay: 4.0 },
+      'C6-5': { casingMass: 13.3, propMass: 12.48, burnTime: 1.6, totalImpulse: 10.00, delay: 5.0 },
+      'D12-5': { casingMass: 17.2, propMass: 24.93, burnTime: 1.67, totalImpulse: 20.00, delay: 5.0 },
+      'E12-6': { casingMass: 22.5, propMass: 35.5, burnTime: 3.3, totalImpulse: 40.00, delay: 6.0 },
+      'F15-8': { casingMass: 38.0, propMass: 64.0, burnTime: 3.46, totalImpulse: 80.00, delay: 8.0 }
+    };
+
+    const ROCKET_PRESETS = {
+      'alpha': { dryMass: 40.0, diameter: 2.48, cd: 0.42, chuteDiameter: 30.0, chuteCd: 1.50, length: 31.1 },
+      'bertha': { dryMass: 62.4, diameter: 4.19, cd: 0.48, chuteDiameter: 45.0, chuteCd: 1.50, length: 61.0 },
+      'patriot': { dryMass: 54.0, diameter: 3.38, cd: 0.45, chuteDiameter: 35.0, chuteCd: 1.50, length: 54.6 },
+      'heavy': { dryMass: 150.0, diameter: 5.50, cd: 0.55, chuteDiameter: 55.0, chuteCd: 1.50, length: 85.0 }
+    };
+
+    let flightHistory = [];
+    let isPlaying = false;
+    let animationFrameId = null;
+    let currentSimTimeIndex = 0;
+    let speedMultiplier = 1.0;
+    let hoveredTimeIndex = -1;
+    let rocketVisualScale = 1.0; // 시각적 기체 크기 변수
+
+    // 자연스러운 구름 생성을 위한 초기 전역 배열 선언
+    const globalClouds = [];
+    for(let i=0; i<40; i++) {
+        globalClouds.push({
+            alt: 20 + Math.random() * 20, // 20m ~ 40m 고도 제한
+            x: Math.random() * 4000 - 2000,
+            scale: 0.2 + Math.random() * 0.4, // 작고 아담한 구름 크기
+            opacity: 0.05 + Math.random() * 0.15,
+            speed: (Math.random() - 0.5) * 1.5
+        });
+    }
+
+    let canvasZoomLevel = 1.0;
+    
+    function changeZoom(delta) {
+      canvasZoomLevel = Math.max(0.1, Math.min(5.0, canvasZoomLevel + delta));
+      qs('zoom_indicator').textContent = canvasZoomLevel.toFixed(1) + 'x';
+      refreshCanvas();
+    }
+
+    function updateVisualScale() {
+      rocketVisualScale = parseFloat(qs('rocket_visual_scale').value);
+      qs('visual_scale_indicator').textContent = rocketVisualScale.toFixed(1) + 'x';
+      refreshCanvas();
+    }
+
+    function refreshCanvas() {
+      if (flightHistory.length > 0) {
+        updateVisuals(currentSimTimeIndex);
+      } else {
+        drawLandingStagePlaceholder();
+      }
+    }
+
+    const qs = id => document.getElementById(id);
+
+    qs('flightCanvas').addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      changeZoom(delta);
+    }, { passive: false });
+
+    function checkEngineClass(impulse) {
+      if (impulse <= 0.625) return "1/4A 미만";
+      if (impulse <= 1.25) return "1/2A 등급";
+      if (impulse <= 2.50) return "A 등급";
+      if (impulse <= 5.00) return "B 등급";
+      if (impulse <= 10.00) return "C 등급";
+      if (impulse <= 20.00) return "D 등급";
+      if (impulse <= 40.00) return "E 등급";
+      if (impulse <= 80.00) return "F 등급";
+      if (impulse <= 160.00) return "G 등급";
+      return "H 등급 이상";
+    }
+
+    function updateVal(id, value) {
+      let val = parseFloat(value);
+      if (isNaN(val)) return;
+
+      const slider = qs(id);
+      const numInput = qs('num_' + id);
+
+      if (slider.value != val) slider.value = val;
+      if (numInput && numInput.value != val) numInput.value = val;
+
+      if (id === 'total_impulse') {
+        qs('live_engine_class').textContent = `[${checkEngineClass(val)}]`;
+      }
+
+      if (['m_dry', 'length_rocket', 'd_rocket', 'cd_rocket', 'd_chute', 'cd_chute'].includes(id)) {
+        qs('preset_rocket').value = 'custom';
+      }
+      if (['m_casing', 'm_prop', 'total_impulse', 'burn_time', 'delay_time'].includes(id)) {
+        qs('preset_engine').value = 'custom';
+      }
+
+      if (isPlaying) stopPlayback();
+      triggerSimulation();
+    }
+
+    function validateInputOnBlur(id) {
+      const slider = qs(id);
+      const numInput = qs('num_' + id);
+      let val = parseFloat(numInput.value);
+      const min = parseFloat(slider.min);
+      const max = parseFloat(slider.max);
+
+      if (isNaN(val)) val = parseFloat(slider.value);
+      else if (val < min) val = min;
+      else if (val > max) val = max;
+      
+      updateVal(id, val);
+    }
+
+    function applyEnginePreset() {
+      const p = qs('preset_engine').value;
+      if (p === 'custom') return;
+      const data = ENGINE_PRESETS[p];
+      
+      updateVal('m_casing', data.casingMass);
+      updateVal('m_prop', data.propMass);
+      updateVal('total_impulse', data.totalImpulse);
+      updateVal('burn_time', data.burnTime);
+      updateVal('delay_time', data.delay);
+    }
+
+    function applyRocketPreset() {
+      const p = qs('preset_rocket').value;
+      if (p === 'custom') return;
+      const data = ROCKET_PRESETS[p];
+
+      updateVal('m_dry', data.dryMass);
+      updateVal('length_rocket', data.length);
+      updateVal('d_rocket', data.diameter);
+      updateVal('cd_rocket', data.cd);
+      updateVal('d_chute', data.chuteDiameter);
+      updateVal('cd_chute', data.chuteCd);
+    }
+
+    function toggleDelaySlider() {
+      if (qs('deploy_type').value === 'delay') {
+        qs('delay_time_container').classList.remove('hidden');
+      } else {
+        qs('delay_time_container').classList.add('hidden');
+      }
+    }
+
+    function loadCombination(type) {
+      if (type === 'alpha_a8') {
+        qs('preset_rocket').value = 'alpha';
+        qs('preset_engine').value = 'A8-3';
+      } else if (type === 'bertha_c6') {
+        qs('preset_rocket').value = 'bertha';
+        qs('preset_engine').value = 'C6-5';
+      } else if (type === 'heavy_f15') {
+        qs('preset_rocket').value = 'heavy';
+        qs('preset_engine').value = 'F15-8';
+      }
+      applyRocketPreset();
+      applyEnginePreset();
+    }
+
+    function setSpeed(sp) {
+      speedMultiplier = sp;
+      document.querySelectorAll('.speed-btn').forEach(btn => {
+        btn.classList.remove('bg-indigo-600', 'text-white', 'font-semibold');
+        btn.classList.add('text-slate-400');
+        if (parseFloat(btn.textContent) === sp || (btn.textContent === '5x' && sp === 5.0)) {
+          btn.classList.add('bg-indigo-600', 'text-white', 'font-semibold');
+          btn.classList.remove('text-slate-400');
+        }
+      });
+    }
+
+    function triggerSimulation() {
+      qs('simErrorContainer').classList.add('hidden');
+
+      const m_dry = parseFloat(qs('m_dry').value) / 1000;
+      const length_rocket = parseFloat(qs('length_rocket').value); 
+      const m_casing = parseFloat(qs('m_casing').value) / 1000;
+      const m_prop = parseFloat(qs('m_prop').value) / 1000;
+      const d_rocket = parseFloat(qs('d_rocket').value) / 100;
+      const cd_rocket = parseFloat(qs('cd_rocket').value);
+      const d_chute = parseFloat(qs('d_chute').value) / 100;
+      const cd_chute = parseFloat(qs('cd_chute').value);
+
+      const burn_time = parseFloat(qs('burn_time').value);
+      const total_impulse = parseFloat(qs('total_impulse').value);
+      const delay_time = parseFloat(qs('delay_time').value);
+      const deploy_type = qs('deploy_type').value;
+
+      const rod_length = parseFloat(qs('rod_length').value);
+      const launch_angle = parseFloat(qs('launch_angle').value) * Math.PI / 180;
+      const wind_speed = parseFloat(qs('wind_speed').value);
+
+      const g = 9.80665;
+      const rho0 = 1.225;
+
+      const area_rocket = Math.PI * Math.pow(d_rocket / 2, 2);
+      const area_chute = Math.PI * Math.pow(d_chute / 2, 2);
+
+      let t = 0;
+      const dt = 0.01;
+      
+      let x = 0, z = 0, vx = 0, vz = 0;
+      let mass = m_dry + m_casing + m_prop;
+
+      let on_rod = true;
+      let parachute_deployed = false;
+      let parachute_deploy_time = -1; // 낙하산 전개 시작 시간 추가
+      let apogee_reached = false;
+      let current_angle = launch_angle; // 기체 회전 각도 초기화
+
+      let max_alt = 0, max_vel = 0, max_acc = 0;
+      let burnout_idx = -1, apogee_idx = -1, deploy_idx = -1;
+      const history = [];
+
+      const init_weight = mass * g;
+      const avg_thrust = total_impulse / burn_time;
+
+      if (avg_thrust <= init_weight) {
+        qs('simErrorContainer').classList.remove('hidden');
+        clearStats();
+        flightHistory = [{
+          t: 0, x: 0, z: 0, vx: 0, vz: 0, speed: 0, acc: 0, g_force: 0,
+          mass: mass * 1000, thrust: 0, drag_mag: 0, parachute: false, chute_progress: 0,
+          phase: "물리적 이륙 불가", launch_angle: launch_angle, on_rod: true, rod_length: rod_length,
+          length_rocket: length_rocket, d_rocket: d_rocket * 100, d_chute: d_chute * 100, angle: current_angle
+        }];
+        updateVisuals(0);
+        return;
+      }
+
+      while (t < 500) {
+        const rho = rho0 * Math.exp(-z / 8500);
+
+        let thrust = 0;
+        let m_current = mass;
+
+        if (t <= burn_time) {
+          thrust = avg_thrust;
+          m_current = (m_dry + m_casing + m_prop) - m_prop * (t / burn_time);
+        } else {
+          thrust = 0;
+          m_current = m_dry + m_casing;
+        }
+
+        const rod_travel = Math.sqrt(x*x + z*z);
+        if (on_rod && rod_travel >= rod_length) on_rod = false;
+
+        const v_rel_x = vx - wind_speed;
+        const v_rel_z = vz;
+        const v_rel_mag = Math.sqrt(v_rel_x * v_rel_x + v_rel_z * v_rel_z);
+
+        // 낙하산 전개 판단
+        if (!parachute_deployed) {
+          if (deploy_type === 'apogee') {
+            if (t > burn_time && vz <= 0.05) {
+              parachute_deployed = true;
+              parachute_deploy_time = t;
+              apogee_reached = true;
+              deploy_idx = history.length;
+            }
+          } else {
+            if (t >= burn_time + delay_time) {
+              parachute_deployed = true;
+              parachute_deploy_time = t;
+              deploy_idx = history.length;
+            }
+          }
+        }
+
+        if (!apogee_reached && t > burn_time && vz <= 0.0) {
+          apogee_reached = true;
+          apogee_idx = history.length;
+        }
+
+        // 낙하산 전개 진행률 계산 (1.5초 동안 서서히 전개)
+        let chute_progress = 0;
+        if (parachute_deployed) {
+          chute_progress = Math.min(1.0, (t - parachute_deploy_time) / 1.5);
+        }
+
+        // 항력 부드럽게 전환하기 (Cubic Ease Out 적용)
+        const smooth_p = 1 - Math.pow(1 - chute_progress, 3);
+        const base_drag_area = cd_rocket * area_rocket;
+        const target_drag_area = cd_chute * area_chute;
+        const current_drag_area = base_drag_area + (target_drag_area - base_drag_area) * smooth_p;
+
+        let F_thrust_x = thrust * Math.sin(launch_angle);
+        let F_thrust_z = thrust * Math.cos(launch_angle);
+
+        let F_drag_x = 0;
+        let F_drag_z = 0;
+        if (v_rel_mag > 0.01) {
+          F_drag_x = -0.5 * rho * current_drag_area * v_rel_mag * v_rel_x;
+          F_drag_z = -0.5 * rho * current_drag_area * v_rel_mag * v_rel_z;
+        }
+
+        let F_gravity_z = -m_current * g;
+
+        let total_Fx = F_thrust_x + F_drag_x;
+        let total_Fz = F_thrust_z + F_drag_z + F_gravity_z;
+
+        let ax = 0, az = 0;
+
+        if (on_rod) {
+          const rod_force = total_Fx * Math.sin(launch_angle) + total_Fz * Math.cos(launch_angle);
+          if (rod_force > 0) {
+            const acc_rod = rod_force / m_current;
+            ax = acc_rod * Math.sin(launch_angle);
+            az = acc_rod * Math.cos(launch_angle);
+          }
+        } else {
+          ax = total_Fx / m_current;
+          az = total_Fz / m_current;
+        }
+
+        vx += ax * dt;
+        vz += az * dt;
+        x += vx * dt;
+        z += vz * dt;
+
+        if (z < 0) {
+          z = 0; vx = 0; vz = 0;
+        }
+
+        // 자연스러운 각도 전환 처리 (회전 스무딩)
+        let target_angle = 0;
+        if (on_rod) {
+          target_angle = launch_angle;
+        } else if (parachute_deployed) {
+          // 낙하산 전개 시 바람을 타며 부드럽게 수직 하강 자세로 전환
+          target_angle = Math.atan2(vx, Math.abs(vz) + 15.0);
+        } else {
+          if (vx !== 0 || vz !== 0) {
+            target_angle = Math.atan2(vx, vz);
+          }
+        }
+        
+        // 각도 차이 보정 (-PI ~ PI 범위 내)
+        let diff = target_angle - current_angle;
+        while (diff > Math.PI) diff -= 2 * Math.PI;
+        while (diff < -Math.PI) diff += 2 * Math.PI;
+        
+        // 회전 속도 (낙하산 전개 시엔 더 느리고 부드럽게 돔)
+        let turn_rate = parachute_deployed ? 2.5 : 15.0; 
+        current_angle += diff * Math.min(1.0, turn_rate * dt);
+
+        const current_speed = Math.sqrt(vx*vx + vz*vz);
+        const current_acc = Math.sqrt(ax*ax + az*az);
+
+        if (z > max_alt) max_alt = z;
+        if (current_speed > max_vel) max_vel = current_speed;
+        if (current_acc / g > max_acc) max_acc = current_acc / g;
+
+        history.push({
+          t: t, x: x, z: z, vx: vx, vz: vz,
+          speed: current_speed, acc: current_acc, g_force: current_acc / g,
+          mass: m_current * 1000, thrust: thrust, drag_mag: Math.sqrt(F_drag_x*F_drag_x + F_drag_z*F_drag_z),
+          parachute: parachute_deployed,
+          chute_progress: chute_progress, // 시각적, 물리적 진행 상태 저장
+          angle: current_angle, // 계산된 부드러운 각도 저장
+          phase: parachute_deployed ? "강하 낙하 단계" : (thrust > 0 ? "동력 부스터 상승" : "탄도 코스팅 비행"),
+          launch_angle: launch_angle, on_rod: on_rod, rod_length: rod_length,
+          length_rocket: length_rocket, d_rocket: d_rocket * 100, d_chute: d_chute * 100
+        });
+
+        if (burnout_idx === -1 && t >= burn_time) burnout_idx = history.length - 1;
+        if (z === 0 && t > burn_time) break;
+
+        t += dt;
+      }
+
+      flightHistory = history;
+
+      const lastRec = history[history.length - 1];
+      const apogeeRec = apogee_idx !== -1 ? history[apogee_idx] : null;
+      const burnoutRec = burnout_idx !== -1 ? history[burnout_idx] : null;
+
+      qs('stat_apogee').textContent = max_alt.toFixed(1);
+      qs('stat_apogee_time').textContent = apogeeRec ? `도달 시간: ${apogeeRec.t.toFixed(2)} 초` : `도달 시간: -`;
+      qs('stat_max_vel').textContent = max_vel.toFixed(1);
+      qs('stat_max_vel_g').textContent = `음속(Mach)의 ${(max_vel/340).toFixed(2)}배`;
+      qs('stat_max_acc').textContent = max_acc.toFixed(1);
+      qs('stat_burnout').textContent = burnoutRec ? `연소 완료: ${burnoutRec.t.toFixed(2)} 초` : `연소 완료: -`;
+
+      const impact_velocity = Math.abs(history[history.length - 2]?.vz || 0);
+      qs('stat_land_vel').textContent = impact_velocity.toFixed(1);
+
+      const safetyBadge = qs('stat_safety_badge');
+      if (impact_velocity <= 5.0) {
+        safetyBadge.textContent = "안전 연착륙 완벽 (Safe Landing)";
+        safetyBadge.className = "text-[10px] text-emerald-400 font-bold mt-1 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-500/30 w-fit";
+      } else if (impact_velocity <= 12.0) {
+        safetyBadge.textContent = "거친 경착륙 주의 (Hard Landing)";
+        safetyBadge.className = "text-[10px] text-amber-400 font-bold mt-1 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-500/30 w-fit";
+      } else {
+        safetyBadge.textContent = "동체 파괴 및 산산조각 (Crash)";
+        safetyBadge.className = "text-[10px] text-rose-400 font-bold mt-1 bg-rose-950/40 px-2 py-0.5 rounded border border-rose-500/30 w-fit";
+      }
+
+      qs('btn_play').disabled = false;
+      qs('btn_stop').disabled = false;
+      qs('playback_scrubber').disabled = false;
+      qs('playback_scrubber').max = history.length - 1;
+      
+      if (!isPlaying) {
+        currentSimTimeIndex = 0;
+        qs('playback_scrubber').value = 0;
+      }
+      
+      qs('time_total').textContent = lastRec.t.toFixed(2) + "s";
+      refreshCanvas();
+      renderAllCharts();
+    }
+
+    function clearStats() {
+      qs('stat_apogee').textContent = "0.0";
+      qs('stat_apogee_time').textContent = "도달 시간: -";
+      qs('stat_max_vel').textContent = "0.0";
+      qs('stat_max_vel_g').textContent = "음속의 0.00배";
+      qs('stat_max_acc').textContent = "0.0";
+      qs('stat_burnout').textContent = "연소 종료: -";
+      qs('stat_land_vel').textContent = "0.0";
+      qs('stat_safety_badge').textContent = "착륙 대기 중";
+      qs('stat_safety_badge').className = "text-[10px] text-slate-400 mt-1";
+      qs('btn_play').disabled = true;
+      qs('btn_stop').disabled = true;
+      qs('playback_scrubber').disabled = true;
+      qs('playback_scrubber').value = 0;
+      qs('time_total').textContent = "0.00s";
+    }
+
+    function togglePlayback() {
+      if (isPlaying) pauseSimulation();
+      else playSimulation();
+    }
+
+    function playSimulation() {
+      if (flightHistory.length === 0) return;
+      isPlaying = true;
+      qs('play_text').innerHTML = `<span class="text-rose-400">일시정지 (Pause)</span>`;
+      lastAnimTime = performance.now();
+      animateStep();
+    }
+
+    function pauseSimulation() {
+      isPlaying = false;
+      qs('play_text').textContent = "계속 재생 (Resume)";
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
+    }
+
+    function stopPlayback() {
+      pauseSimulation();
+      qs('play_text').textContent = "재생 (Play)";
+      currentSimTimeIndex = 0;
+      qs('playback_scrubber').value = 0;
+      updateVisuals(0);
+    }
+
+    let lastAnimTime = 0;
+    function animateStep() {
+      if (!isPlaying) return;
+
+      const now = performance.now();
+      const delta = (now - lastAnimTime) / 1000;
+      lastAnimTime = now;
+
+      const indexStep = Math.round((delta / 0.01) * speedMultiplier);
+      currentSimTimeIndex += indexStep === 0 ? 1 : indexStep;
+
+      if (currentSimTimeIndex >= flightHistory.length) {
+        currentSimTimeIndex = flightHistory.length - 1;
+        updateVisuals(currentSimTimeIndex);
+        pauseSimulation();
+        qs('play_text').textContent = "비행 완료 (Restart)";
+        return;
+      }
+
+      qs('playback_scrubber').value = currentSimTimeIndex;
+      updateVisuals(currentSimTimeIndex);
+      animationFrameId = requestAnimationFrame(animateStep);
+    }
+
+    function onScrubTime() {
+      currentSimTimeIndex = parseInt(qs('playback_scrubber').value);
+      updateVisuals(currentSimTimeIndex);
+    }
+
+    function updateVisuals(index) {
+      if (!flightHistory || flightHistory.length === 0) return;
+      const rec = flightHistory[index];
+
+      qs('time_current').textContent = rec.t.toFixed(2) + "s";
+      qs('overlay_state').textContent = rec.phase;
+      qs('overlay_alt').textContent = rec.z.toFixed(1) + " m";
+      qs('overlay_x').textContent = rec.x.toFixed(1) + " m";
+      qs('overlay_vel').textContent = rec.vz.toFixed(1) + " m/s";
+      qs('overlay_acc').textContent = rec.acc.toFixed(1) + " m/s²";
+
+      qs('force_thrust').textContent = rec.thrust.toFixed(1) + " N";
+      qs('force_drag').textContent = rec.drag_mag.toFixed(1) + " N";
+      qs('force_grav').textContent = ((rec.mass / 1000) * 9.8).toFixed(1) + " N";
+
+      hoveredTimeIndex = index;
+      drawAllChartCanvases();
+      draw2DScene(rec);
+    }
+
+    const simCanvas = qs('flightCanvas');
+    const ctx = simCanvas.getContext('2d');
+
+    function resizeSimulationCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = simCanvas.getBoundingClientRect();
+      simCanvas.width = rect.width * dpr;
+      simCanvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+    }
+    
+    window.addEventListener('resize', () => {
+      resizeSimulationCanvas();
+      refreshCanvas();
+    });
+
+    function drawBackground(ctx, w, h, rec, groundY, scale) {
+      const apogee = parseFloat(qs('stat_apogee').textContent) || 1000;
+      const progress = rec.z / Math.max(10, apogee);
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+      if (apogee > 2000) {
+        const spaceFactor = Math.min(1.0, rec.z / 3000);
+        skyGrad.addColorStop(0, blendColors('#05070e', '#020205', spaceFactor));
+        skyGrad.addColorStop(1, blendColors('#1e293b', '#070a13', spaceFactor));
+      } else {
+        skyGrad.addColorStop(0, blendColors('#0a1128', '#01040a', progress));
+        skyGrad.addColorStop(1, blendColors('#1e3a8a', '#0b132b', progress));
+      }
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const wind_speed = parseFloat(qs('wind_speed').value) || 0;
+      const zoomLevel = canvasZoomLevel;
+      
+      globalClouds.forEach(c => {
+        const cloudAltPx = c.alt * scale;
+        const cy = groundY - cloudAltPx; 
+        
+        if (cy > -150 && cy < h + 150) {
+            const cloudWorldX = c.x + (wind_speed + c.speed) * rec.t;
+            let cx = (w / 2) + (cloudWorldX - rec.x) * scale;
+            
+            cx = ((cx % (w + 600)) + (w + 600)) % (w + 600) - 300;
+
+            ctx.fillStyle = `rgba(255, 255, 255, ${c.opacity})`;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 30 * c.scale * zoomLevel, 0, Math.PI*2);
+            ctx.arc(cx + 25 * c.scale * zoomLevel, cy - 5 * c.scale * zoomLevel, 45 * c.scale * zoomLevel, 0, Math.PI*2);
+            ctx.arc(cx + 55 * c.scale * zoomLevel, cy, 30 * c.scale * zoomLevel, 0, Math.PI*2);
+            ctx.fill();
+        }
+      });
+
+      if (rec.z > 500) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.8, (rec.z - 500)/1000)})`;
+        ctx.fillRect(w * 0.15, h * 0.15, 2, 2);
+        ctx.fillRect(w * 0.75, h * 0.08, 1.5, 1.5);
+        ctx.fillRect(w * 0.85, h * 0.22, 2, 2);
+        ctx.fillRect(w * 0.35, h * 0.05, 1, 1);
+      }
+    }
+
+    // 로켓 그리기 함수: visualScale(ez) 및 낙하산 애니메이션 적용
+    function drawRocketCentred(ctx, rec, baseZoom, vScale = 1.0) {
+      const ez = baseZoom * vScale;
+      const raw_len = rec.length_rocket || 31.1;
+      const raw_dia = rec.d_rocket || 2.48;
+
+      const body_h = Math.max(6, Math.min(40, raw_len * 0.3)) * ez;
+      const body_w = Math.max(2, Math.min(10, raw_dia * 1.0)) * ez;
+
+      const half_w = body_w / 2;
+      const half_h = body_h / 2;
+
+      // 부드러운 낙하산 전개 시각화 애니메이션
+      if (rec.parachute && rec.chute_progress > 0) {
+        const p = rec.chute_progress; // 0.0 ~ 1.0
+        const pop = 1 - Math.pow(1 - p, 3); // 자연스럽게 펼쳐지도록 Cubic Ease Out 적용
+
+        ctx.save();
+        ctx.globalAlpha = Math.min(1.0, p * 3); // 초반에 빠르게 불투명하게 전환
+        
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 0.5 * Math.max(1, ez);
+        
+        const chute_base_y = -half_h - 20 * ez * pop; // 끈 길이도 점진적으로 길어짐
+        
+        ctx.beginPath();
+        ctx.moveTo(0, -half_h);
+        ctx.lineTo(-10 * ez * pop, chute_base_y);
+        ctx.moveTo(0, -half_h);
+        ctx.lineTo(-4 * ez * pop, chute_base_y - 1 * ez * pop);
+        ctx.moveTo(0, -half_h);
+        ctx.lineTo(4 * ez * pop, chute_base_y - 1 * ez * pop);
+        ctx.moveTo(0, -half_h);
+        ctx.lineTo(10 * ez * pop, chute_base_y);
+        ctx.stroke();
+
+        const chute_r = Math.max(6, Math.min(25, (rec.d_chute || 30.0) * 0.35)) * ez * pop;
+
+        ctx.fillStyle = '#f43f5e'; 
+        ctx.beginPath();
+        ctx.arc(0, chute_base_y, chute_r, Math.PI, 0, false);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, chute_base_y, chute_r, Math.PI * 1.3, Math.PI * 1.7, false);
+        ctx.lineTo(0, chute_base_y);
+        ctx.fill();
+        
+        ctx.restore();
+      }
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-half_w, -half_h, body_w, body_h);
+
+      const fin_w = Math.max(3 * ez, body_w * 1.2);
+      const fin_h = Math.max(4 * ez, body_h * 0.25);
+      ctx.fillStyle = '#312e81';
+      ctx.beginPath();
+      ctx.moveTo(-half_w, half_h - fin_h);
+      ctx.lineTo(-half_w - fin_w, half_h + 1.5 * ez);
+      ctx.lineTo(-half_w, half_h);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(half_w, half_h - fin_h);
+      ctx.lineTo(half_w + fin_w, half_h + 1.5 * ez);
+      ctx.lineTo(half_w, half_h);
+      ctx.fill();
+
+      const nose_h = Math.max(5 * ez, body_h * 0.3);
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.moveTo(-half_w, -half_h);
+      ctx.lineTo(half_w, -half_h);
+      ctx.lineTo(0, -half_h - nose_h);
+      ctx.closePath();
+      ctx.fill();
+
+      const nozzle_w = body_w * 0.6;
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(-nozzle_w/2, half_h, nozzle_w, 2 * ez);
+
+      if (rec.thrust > 0) {
+        const fireGrad = ctx.createLinearGradient(0, half_h + 2 * ez, 0, half_h + 20 * ez);
+        fireGrad.addColorStop(0, '#f97316');
+        fireGrad.addColorStop(0.5, '#facc15');
+        fireGrad.addColorStop(1, '#ef444400');
+        ctx.fillStyle = fireGrad;
+
+        const fireWidth = body_w * 1.2 + Math.random() * 3 * ez;
+        const fireLength = Math.max(8 * ez, body_h * 0.5) + Math.random() * 12 * ez;
+
+        ctx.beginPath();
+        ctx.moveTo(-fireWidth/2, half_h + 2 * ez);
+        ctx.lineTo(fireWidth/2, half_h + 2 * ez);
+        ctx.lineTo(0, half_h + 2 * ez + fireLength);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-1 * ez, half_h + 2 * ez);
+        ctx.lineTo(1 * ez, half_h + 2 * ez);
+        ctx.lineTo(0, half_h + 2 * ez + fireLength * 0.5);
+        ctx.fill();
+      }
+    }
+
+    function drawLandingStagePlaceholder() {
+      resizeSimulationCanvas();
+      const w = simCanvas.width / (window.devicePixelRatio || 1);
+      const h = simCanvas.height / (window.devicePixelRatio || 1);
+      const zoomLevel = canvasZoomLevel;
+      const vScale = rocketVisualScale;
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+      skyGrad.addColorStop(0, '#0a0f24');
+      skyGrad.addColorStop(1, '#1e293b');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = '#151e36';
+      ctx.fillRect(0, h - 20 * zoomLevel, w, 20 * zoomLevel);
+      ctx.strokeStyle = '#3b82f6aa';
+      ctx.lineWidth = 1 * zoomLevel;
+      ctx.beginPath();
+      ctx.moveTo(0, h - 20 * zoomLevel);
+      ctx.lineTo(w, h - 20 * zoomLevel);
+      ctx.stroke();
+
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(w / 2 - 1 * zoomLevel, h - 55 * zoomLevel, 2 * zoomLevel, 37.5 * zoomLevel);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(w / 2 - 6 * zoomLevel, h - 20 * zoomLevel, 12 * zoomLevel, 3 * zoomLevel);
+
+      // 로켓 베이스 Placeholder 도 시각 스케일에 연동되도록 적용
+      const rW = 5 * zoomLevel * vScale;
+      const rH = 25 * zoomLevel * vScale;
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(w/2 - rW/2, h - 20*zoomLevel - rH, rW, rH);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.moveTo(w/2 - rW/2, h - 20*zoomLevel - rH);
+      ctx.lineTo(w/2 + rW/2, h - 20*zoomLevel - rH);
+      ctx.lineTo(w/2, h - 20*zoomLevel - rH - 6*zoomLevel*vScale);
+      ctx.fill();
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 12px "Noto Sans KR"';
+      ctx.textAlign = 'center';
+      ctx.fillText("발사 대기 중입니다. 슬라이더 설정 후 [새 시뮬레이션]을 누르세요.", w / 2, h / 2 + 10);
+    }
+
+    function draw2DScene(rec) {
+      const w = simCanvas.width / (window.devicePixelRatio || 1);
+      const h = simCanvas.height / (window.devicePixelRatio || 1);
+      const zoomLevel = canvasZoomLevel;
+      const vScale = rocketVisualScale;
+
+      const scale = 1.2 * zoomLevel; 
+      const phys_z_px = rec.z * scale;
+      const phys_x_px = rec.x * scale;
+      
+      const clamp_y = h / 2 - 10;
+      const threshold = h - 20 - clamp_y; 
+
+      let groundY, rodX, rx, ry;
+
+      if (phys_z_px <= threshold) {
+        groundY = h - 20;
+        rodX = w / 2;
+        rx = w / 2 + phys_x_px;
+        ry = (h - 20) - 7.5 * zoomLevel - phys_z_px;
+      } else {
+        ry = clamp_y;
+        rx = w / 2;
+        groundY = clamp_y + 7.5 * zoomLevel + phys_z_px;
+        rodX = w / 2 - phys_x_px;
+      }
+
+      drawBackground(ctx, w, h, rec, groundY, scale);
+
+      if (groundY < h + 200) {
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(0, groundY, w, h - groundY + 100);
+        ctx.strokeStyle = '#4f46e5aa';
+        ctx.lineWidth = 1 * zoomLevel;
+        ctx.beginPath();
+        ctx.moveTo(0, groundY);
+        ctx.lineTo(w, groundY);
+        ctx.stroke();
+      }
+
+      if (rec.z < 250 && groundY < h + 200) {
+        const padBaseY = groundY;
+        
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2 * zoomLevel;
+        ctx.beginPath();
+        ctx.moveTo(rodX - 12 * zoomLevel, padBaseY);
+        ctx.lineTo(rodX, padBaseY - 4 * zoomLevel);
+        ctx.lineTo(rodX + 12 * zoomLevel, padBaseY);
+        ctx.stroke();
+
+        ctx.fillStyle = '#eab308';
+        ctx.beginPath();
+        ctx.arc(rodX, padBaseY - 5 * zoomLevel, 2.5 * zoomLevel, 0, Math.PI * 2);
+        ctx.fill();
+
+        const deflectorGrad = ctx.createLinearGradient(rodX - 8 * zoomLevel, 0, rodX + 8 * zoomLevel, 0);
+        deflectorGrad.addColorStop(0, '#94a3b8');
+        deflectorGrad.addColorStop(0.5, '#cbd5e1');
+        deflectorGrad.addColorStop(1, '#64748b');
+        ctx.fillStyle = deflectorGrad;
+        ctx.beginPath();
+        ctx.moveTo(rodX - 9 * zoomLevel, padBaseY - 5.5 * zoomLevel);
+        ctx.lineTo(rodX + 9 * zoomLevel, padBaseY - 5.5 * zoomLevel);
+        ctx.lineTo(rodX + 6 * zoomLevel, padBaseY - 7.5 * zoomLevel);
+        ctx.lineTo(rodX - 6 * zoomLevel, padBaseY - 7.5 * zoomLevel);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(rodX, padBaseY - 7.5 * zoomLevel); 
+        ctx.rotate(rec.launch_angle);
+        
+        const rodGrad = ctx.createLinearGradient(-0.75, 0, 0.75, 0);
+        rodGrad.addColorStop(0, '#cbd5e1');
+        rodGrad.addColorStop(0.5, '#f1f5f9');
+        rodGrad.addColorStop(1, '#94a3b8');
+        ctx.strokeStyle = rodGrad;
+        ctx.lineWidth = 1.5 * Math.max(1, zoomLevel);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -(rec.rod_length * 25 * zoomLevel)); 
+        ctx.stroke();
+        
+        ctx.restore();
+      }
+
+      const raw_len = rec.length_rocket || 31.1;
+      const body_h = Math.max(6, Math.min(40, raw_len * 0.3)) * zoomLevel * vScale;
+      const half_h = body_h / 2;
+
+      if (rec.on_rod) {
+        ctx.save();
+        ctx.translate(rodX, groundY - 7.5 * zoomLevel);
+        ctx.rotate(rec.launch_angle);
+        
+        const s = -half_h - (phys_z_px / Math.cos(rec.launch_angle));
+        ctx.translate(0, s);
+        drawRocketCentred(ctx, rec, zoomLevel, vScale);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.translate(rx, ry);
+        
+        // 미리 계산된 스무딩 각도 적용 (갑자기 튀지 않음)
+        let angle = rec.angle !== undefined ? rec.angle : 0;
+        
+        ctx.rotate(angle);
+        drawRocketCentred(ctx, rec, zoomLevel, vScale);
+        ctx.restore();
+      }
+
+      // 충돌/안착 시 데미지 및 파편 효과 (시각적 스케일 반영됨)
+      if (rec.z === 0 && currentSimTimeIndex > 20) {
+        const impact_vel = Math.abs(flightHistory[flightHistory.length - 2]?.vz || 0);
+        
+        ctx.save();
+        const baseLandY = groundY;
+        
+        if (impact_vel > 12.0) {
+          ctx.fillStyle = '#ef444422';
+          ctx.beginPath();
+          ctx.arc(rx, baseLandY, 20 * zoomLevel * vScale, 0, Math.PI*2);
+          ctx.fill();
+
+          ctx.fillStyle = '#ef4444';
+          ctx.font = 'bold 11px "Noto Sans KR"';
+          ctx.textAlign = 'center';
+          ctx.fillText("CRASH - 격렬한 기체 파괴 충돌", rx, baseLandY - 25 * zoomLevel * vScale);
+
+          ctx.translate(rx, baseLandY);
+          ctx.scale(vScale, vScale);
+          ctx.rotate(0.6);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(-3 * zoomLevel, -5 * zoomLevel, 6 * zoomLevel, 10 * zoomLevel);
+          ctx.fillStyle = '#312e81';
+          ctx.fillRect(-6 * zoomLevel, 2.5 * zoomLevel, 12 * zoomLevel, 2.5 * zoomLevel);
+          
+          ctx.translate(10 * zoomLevel, -5 * zoomLevel);
+          ctx.rotate(-1.2);
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.moveTo(-3 * zoomLevel, -7.5 * zoomLevel);
+          ctx.lineTo(3 * zoomLevel, -7.5 * zoomLevel);
+          ctx.lineTo(0, -12.5 * zoomLevel);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#10b98133';
+          ctx.beginPath();
+          ctx.arc(rx, baseLandY, 15 * zoomLevel * vScale, 0, Math.PI*2);
+          ctx.fill();
+
+          ctx.fillStyle = '#10b981';
+          ctx.font = 'bold 11px "Noto Sans KR"';
+          ctx.textAlign = 'center';
+          ctx.fillText("SAFE - 안정적 기체 회수 완료", rx, baseLandY - 25 * zoomLevel * vScale);
+
+          ctx.translate(rx, baseLandY);
+          ctx.scale(vScale, vScale);
+          ctx.translate(0, -5 * zoomLevel);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(-3 * zoomLevel, -10 * zoomLevel, 6 * zoomLevel, 15 * zoomLevel);
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.moveTo(-3 * zoomLevel, -10 * zoomLevel);
+          ctx.lineTo(3 * zoomLevel, -10 * zoomLevel);
+          ctx.lineTo(0, -16 * zoomLevel);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function blendColors(c1, c2, f) {
+      const getRGB = hex => {
+        let h = hex.replace('#', '');
+        if (h.length === 3) h = h.split('').map(x => x+x).join('');
+        return [
+          parseInt(h.substring(0,2), 16),
+          parseInt(h.substring(2,4), 16),
+          parseInt(h.substring(4,6), 16)
+        ];
+      };
+      const [r1, g1, b1] = getRGB(c1);
+      const [r2, g2, b2] = getRGB(c2);
+      const r = Math.round(r1 + f * (r2 - r1));
+      const g = Math.round(g1 + f * (g2 - g1));
+      const b = Math.round(b1 + f * (b2 - b1));
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    class CustomTelemetryChart {
+      constructor(canvasId, label, color, getValueFn) {
+        this.canvas = qs(canvasId);
+        this.ctx = this.canvas.getContext('2d');
+        this.label = label;
+        this.color = color;
+        this.getValueFn = getValueFn;
+        
+        this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
+        this.canvas.addEventListener('mouseleave', () => this.handleMouseLeave());
+      }
+
+      handleMouseMove(e) {
+        if (flightHistory.length === 0) return;
+        const rect = this.canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        
+        const padL = 45;
+        const padR = 15;
+        const plotW = rect.width - padL - padR;
+
+        if (mouseX >= padL && mouseX <= rect.width - padR) {
+          const ratio = (mouseX - padL) / plotW;
+          const index = Math.min(flightHistory.length - 1, Math.max(0, Math.floor(ratio * flightHistory.length)));
+          hoveredTimeIndex = index;
+          drawAllChartCanvases();
+        }
+      }
+
+      handleMouseLeave() {
+        hoveredTimeIndex = currentSimTimeIndex;
+        drawAllChartCanvases();
+      }
+
+      render() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = this.canvas.getBoundingClientRect();
+        this.canvas.width = rect.width * dpr;
+        this.canvas.height = rect.height * dpr;
+        
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, w, h);
+
+        if (flightHistory.length === 0) {
+          ctx.restore();
+          return;
+        }
+
+        const padL = 45, padR = 15, padT = 25, padB = 25;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+
+        let maxVal = -Infinity, minVal = Infinity;
+        flightHistory.forEach(rec => {
+          const val = this.getValueFn(rec);
+          if (val > maxVal) maxVal = val;
+          if (val < minVal) minVal = val;
+        });
+
+        if (maxVal === minVal) { maxVal += 1.0; minVal -= 1.0; }
+        const deltaVal = maxVal - minVal;
+
+        ctx.strokeStyle = '#33415533';
+        ctx.lineWidth = 1;
+        
+        const duration = flightHistory[flightHistory.length - 1].t;
+        const xStep = duration / 5;
+        ctx.fillStyle = '#64748b';
+        ctx.font = '8px monospace';
+        ctx.textAlign = 'center';
+        for (let i = 0; i <= 5; i++) {
+          const curTime = i * xStep;
+          const xPos = padL + (i / 5) * plotW;
+          ctx.beginPath(); ctx.moveTo(xPos, padT); ctx.lineTo(xPos, h - padB); ctx.stroke();
+          ctx.fillText(curTime.toFixed(1) + "s", xPos, h - padB + 12);
+        }
+
+        const yStep = 4;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let i = 0; i <= yStep; i++) {
+          const gridVal = minVal + (i / yStep) * deltaVal;
+          const yPos = h - padB - (i / yStep) * plotH;
+          ctx.beginPath(); ctx.moveTo(padL, yPos); ctx.lineTo(w - padR, yPos); ctx.stroke();
+          ctx.fillText(gridVal.toFixed(gridVal < 5 ? 1 : 0), padL - 6, yPos);
+        }
+
+        ctx.beginPath();
+        flightHistory.forEach((rec, idx) => {
+          const xPos = padL + (idx / (flightHistory.length - 1)) * plotW;
+          const yPos = h - padB - ((this.getValueFn(rec) - minVal) / deltaVal) * plotH;
+          if (idx === 0) ctx.moveTo(xPos, yPos);
+          else ctx.lineTo(xPos, yPos);
+        });
+        
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 2.5;
+        ctx.shadowColor = this.color + '44';
+        ctx.shadowBlur = 6;
+        ctx.stroke();
+        ctx.shadowBlur = 0; 
+
+        if (hoveredTimeIndex >= 0 && hoveredTimeIndex < flightHistory.length) {
+          const activeRec = flightHistory[hoveredTimeIndex];
+          const xPos = padL + (hoveredTimeIndex / (flightHistory.length - 1)) * plotW;
+          const val = this.getValueFn(activeRec);
+          const yPos = h - padB - ((val - minVal) / deltaVal) * plotH;
+
+          ctx.strokeStyle = '#f8fafcaa'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+          ctx.beginPath(); ctx.moveTo(xPos, padT); ctx.lineTo(xPos, h - padB); ctx.stroke();
+          ctx.setLineDash([]); 
+
+          ctx.fillStyle = '#ffffff'; ctx.strokeStyle = this.color; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.arc(xPos, yPos, 4.5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+          ctx.fillStyle = '#0f172ae0'; ctx.strokeStyle = '#475569'; ctx.lineWidth = 1;
+          const tipW = 85, tipH = 34;
+          let tipX = xPos + 10;
+          if (tipX + tipW > w - padR) tipX = xPos - tipW - 10;
+          let tipY = yPos - tipH / 2;
+          if (tipY < padT) tipY = padT;
+          if (tipY + tipH > h - padB) tipY = h - padB - tipH;
+
+          ctx.beginPath(); ctx.roundRect(tipX, tipY, tipW, tipH, 4); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 8px "Noto Sans KR"'; ctx.textAlign = 'left';
+          ctx.fillText(`시간: ${activeRec.t.toFixed(2)}s`, tipX + 6, tipY + 10);
+          ctx.fillStyle = this.color; ctx.fillText(`수치: ${val.toFixed(2)}`, tipX + 6, tipY + 22);
+        }
+
+        ctx.restore();
+      }
+    }
+
+    let telemetryCharts = [];
+    function setupCharts() {
+      telemetryCharts = [
+        new CustomTelemetryChart('chart_alt', 'Altitude', '#818cf8', rec => rec.z),
+        new CustomTelemetryChart('chart_vel', 'Velocity', '#fb923c', rec => rec.vz),
+        new CustomTelemetryChart('chart_acc', 'G-Force', '#c084fc', rec => rec.g_force),
+        new CustomTelemetryChart('chart_thrust', 'Thrust', '#fbbf24', rec => rec.thrust)
+      ];
+    }
+
+    function renderAllCharts() {
+      setupCharts(); drawAllChartCanvases();
+    }
+    function drawAllChartCanvases() {
+      telemetryCharts.forEach(c => c.render());
+    }
+
+    // --- 스마트 발사 제원 계산기 로직 시작 ---
+
+    function toggleCalcMode() {
+      const mode = qs('calc_mode').value;
+      if (mode === 'target_dist') {
+        qs('calc_target_dist_container').classList.remove('hidden');
+      } else {
+        qs('calc_target_dist_container').classList.add('hidden');
+      }
+      qs('calc_result_none').classList.remove('hidden');
+      qs('calc_result_data').classList.add('hidden');
+      qs('calc_result_none').textContent = "왼쪽의 '계산하기' 버튼을 누르면 결과가 표시됩니다.";
+    }
+
+    // 시각적 렌더링 없이 물리 연산만 빠르게 수행하는 헤드리스 시뮬레이터
+    function runHeadlessSim(test_angle_deg) {
+      const m_dry = parseFloat(qs('m_dry').value) / 1000;
+      const m_casing = parseFloat(qs('m_casing').value) / 1000;
+      const m_prop = parseFloat(qs('m_prop').value) / 1000;
+      const d_rocket = parseFloat(qs('d_rocket').value) / 100;
+      const cd_rocket = parseFloat(qs('cd_rocket').value);
+      const d_chute = parseFloat(qs('d_chute').value) / 100;
+      const cd_chute = parseFloat(qs('cd_chute').value);
+      const burn_time = parseFloat(qs('burn_time').value);
+      const total_impulse = parseFloat(qs('total_impulse').value);
+      const delay_time = parseFloat(qs('delay_time').value);
+      const deploy_type = qs('deploy_type').value;
+      const rod_length = parseFloat(qs('rod_length').value);
+      const wind_speed = parseFloat(qs('wind_speed').value);
+      
+      const launch_angle = test_angle_deg * Math.PI / 180;
+      const g = 9.80665;
+      const rho0 = 1.225;
+      const area_rocket = Math.PI * Math.pow(d_rocket / 2, 2);
+      const area_chute = Math.PI * Math.pow(d_chute / 2, 2);
+
+      let t = 0;
+      const dt = 0.05; // 빠른 스위핑 계산을 위해 시간 스텝 증가
+      let x = 0, z = 0, vx = 0, vz = 0;
+      let mass = m_dry + m_casing + m_prop;
+
+      let on_rod = true;
+      let parachute_deployed = false;
+      let parachute_deploy_time = -1;
+      let max_alt = 0;
+
+      const init_weight = mass * g;
+      const avg_thrust = total_impulse / burn_time;
+
+      if (avg_thrust <= init_weight) {
+        return { valid: false }; // 이륙 불가
+      }
+
+      while (t < 500) {
+        const rho = rho0 * Math.exp(-z / 8500);
+        let thrust = 0;
+        let m_current = mass;
+
+        if (t <= burn_time) {
+          thrust = avg_thrust;
+          m_current = (m_dry + m_casing + m_prop) - m_prop * (t / burn_time);
+        } else {
+          thrust = 0;
+          m_current = m_dry + m_casing;
+        }
+
+        const rod_travel = Math.sqrt(x*x + z*z);
+        if (on_rod && rod_travel >= rod_length) on_rod = false;
+
+        const v_rel_x = vx - wind_speed;
+        const v_rel_z = vz;
+        const v_rel_mag = Math.sqrt(v_rel_x * v_rel_x + v_rel_z * v_rel_z);
+
+        if (!parachute_deployed) {
+          if (deploy_type === 'apogee') {
+            if (t > burn_time && vz <= 0.05) {
+              parachute_deployed = true;
+              parachute_deploy_time = t;
+            }
+          } else {
+            if (t >= burn_time + delay_time) {
+              parachute_deployed = true;
+              parachute_deploy_time = t;
+            }
+          }
+        }
+
+        let chute_progress = 0;
+        if (parachute_deployed) {
+          chute_progress = Math.min(1.0, (t - parachute_deploy_time) / 1.5);
+        }
+        const smooth_p = 1 - Math.pow(1 - chute_progress, 3);
+        const current_drag_area = (cd_rocket * area_rocket) + ((cd_chute * area_chute) - (cd_rocket * area_rocket)) * smooth_p;
+
+        let F_thrust_x = thrust * Math.sin(launch_angle);
+        let F_thrust_z = thrust * Math.cos(launch_angle);
+
+        let F_drag_x = 0, F_drag_z = 0;
+        if (v_rel_mag > 0.01) {
+          F_drag_x = -0.5 * rho * current_drag_area * v_rel_mag * v_rel_x;
+          F_drag_z = -0.5 * rho * current_drag_area * v_rel_mag * v_rel_z;
+        }
+
+        let F_gravity_z = -m_current * g;
+        let total_Fx = F_thrust_x + F_drag_x;
+        let total_Fz = F_thrust_z + F_drag_z + F_gravity_z;
+
+        let ax = 0, az = 0;
+        if (on_rod) {
+          const rod_force = total_Fx * Math.sin(launch_angle) + total_Fz * Math.cos(launch_angle);
+          if (rod_force > 0) {
+            const acc_rod = rod_force / m_current;
+            ax = acc_rod * Math.sin(launch_angle);
+            az = acc_rod * Math.cos(launch_angle);
+          }
+        } else {
+          ax = total_Fx / m_current;
+          az = total_Fz / m_current;
+        }
+
+        vx += ax * dt;
+        vz += az * dt;
+        x += vx * dt;
+        z += vz * dt;
+
+        if (z > max_alt) max_alt = z;
+        if (z <= 0 && t > burn_time) break;
+
+        t += dt;
+      }
+      return { valid: true, max_alt: max_alt, land_x: x };
+    }
+
+    let calculatedOptimalAngle = 0;
+
+    function runCalculator() {
+      const mode = qs('calc_mode').value;
+      const btn = qs('calc_result_none');
+      
+      btn.textContent = "계산 엔진이 수십 가지의 비행 경로를 시뮬레이션 중입니다...";
+      btn.classList.remove('hidden');
+      qs('calc_result_data').classList.add('hidden');
+      qs('calc_warning').classList.add('hidden');
+
+      // UI가 즉시 멈추지 않도록 비동기로 지연 실행
+      setTimeout(() => {
+        let bestAngle = 0;
+        let bestAlt = -1;
+        let bestDist = 0;
+        let minDiff = Infinity;
+        let isError = false;
+
+        if (mode === 'max_alt') {
+          // 최대 고도 계산: -20 ~ +20도 스윕 (바람이 불면 약간 기울이는 것이 더 높이 올라갈 수도 있음)
+          for (let a = -20; a <= 20; a += 0.5) {
+            let res = runHeadlessSim(a);
+            if (!res.valid) { isError = true; break; }
+            if (res.max_alt > bestAlt) {
+              bestAlt = res.max_alt;
+              bestAngle = a;
+              bestDist = res.land_x;
+            }
+          }
+        } else {
+          // 목표 거리 계산: 오차(Diff)가 가장 적은 각도를 탐색
+          const target_x = parseFloat(qs('calc_target_dist').value);
+          for (let a = -20; a <= 20; a += 0.2) {
+            let res = runHeadlessSim(a);
+            if (!res.valid) { isError = true; break; }
+            let diff = Math.abs(res.land_x - target_x);
+            if (diff < minDiff) {
+              minDiff = diff;
+              bestAngle = a;
+              bestAlt = res.max_alt;
+              bestDist = res.land_x;
+            }
+          }
+          // 오차가 5m 이상이면 불가능한 목표이므로 경고 표시
+          if (minDiff > 5.0) {
+            qs('calc_warning').classList.remove('hidden');
+          }
+        }
+
+        if (isError) {
+          btn.textContent = "추력이 부족하여 로켓이 이륙할 수 없습니다. 더 강한 엔진을 장착해 주세요.";
+          return;
+        }
+
+        calculatedOptimalAngle = bestAngle;
+        
+        qs('calc_res_angle').textContent = bestAngle.toFixed(1) + "°";
+        qs('calc_res_alt').textContent = bestAlt.toFixed(1) + " m";
+        qs('calc_res_dist').textContent = bestDist.toFixed(1) + " m";
+
+        qs('calc_result_none').classList.add('hidden');
+        qs('calc_result_data').classList.remove('hidden');
+        qs('calc_result_data').classList.add('flex');
+      }, 50); 
+    }
+
+    function applyCalculatedAngle() {
+      // 구한 각도를 발사대 각도 슬라이더에 동기화시키고 시뮬레이션을 실행
+      updateVal('launch_angle', calculatedOptimalAngle);
+      qs('flightCanvas').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    // --- 스마트 발사 제원 계산기 로직 끝 ---
+
+    window.onload = function() {
+      resizeSimulationCanvas();
+      applyRocketPreset();
+      applyEnginePreset();
+      toggleDelaySlider();
+      triggerSimulation();
+    }
+  </script>
+</body>
+</html>
